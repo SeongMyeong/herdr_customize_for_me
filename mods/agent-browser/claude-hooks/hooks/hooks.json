@@ -1,0 +1,106 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ],
+        "matcher": "^(Agent|Task|SubagentHandback|AskUserQuestion|ExitPlanMode)$"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(AskUserQuestion|ExitPlanMode)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HERDR_BROWSER_PYTHON\" \"$HERDR_BROWSER_BRIDGE\" hook claude"
+          }
+        ]
+      }
+    ]
+  }
+}
