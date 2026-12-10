@@ -97,3 +97,37 @@ test("a reported input request wins over an unread completion, including for a f
   screen.poll(cx); await Promise.all(jobs.splice(0));
   assert.ok(texts(screen.render()).includes("완료"));
 });
+
+test("the process dialog queries only the selected local agent and confirms a specific PID", async t => {
+  state.shared = {}; state.calls = [];
+  state.spaces = [{id:"local", name:"Project"}, {id:"ssh/remote", name:"Remote", machine:"ssh"}];
+  state.agents = [{address:"t3", space:"local", app:"codex"}, {address:"ssh/t4", space:"ssh/remote", app:"codex"}];
+  state.terminals = [{address:"t3", state:"live"}, {address:"ssh/t4", state:"live"},
+    {address:"t5", state:"live", labels:{"herdr.space":"local"}, program:{shell:true}}];
+  let jobsForAgent = [{pid:70, command:"node vite", identity:"vite-instance"}];
+  state.exec = (_cmd, args) => {
+    if (args[1] === "process-list") {
+      assert.deepEqual(args.slice(2), ["t3", "codex"]);
+      return {code:0, stdout:JSON.stringify({machine:"local-mac", processes:jobsForAgent})};
+    }
+    assert.deepEqual(args.slice(1), ["process-stop", "t3", "codex", "70", "vite-instance", "kill"]);
+    jobsForAgent = [];
+    return {code:0, stdout:""};
+  };
+  t.after(() => { delete state.exec; });
+  const screen = view();
+  const ids = elements(screen.render()).map(el => el.identifier);
+  assert.ok(ids.includes("processes-t:t3"));
+  assert.ok(!ids.includes("processes-t:ssh/t4"));
+  assert.ok(!ids.includes("processes-t:t5"));
+  assert.equal(state.calls.length, 0);
+  click(screen,"processes-t:t3");
+  const dialog = view(state.calls.at(-1)[1].props);
+  dialog.poll(cx); await Promise.all(jobs.splice(0));
+  assert.ok(texts(dialog.render()).includes("node vite"));
+  click(dialog,"force-70");
+  assert.ok(texts(dialog.render()).some(label => label.includes("PID 70")));
+  assert.ok(!state.calls.some(([,args]) => args?.[1] === "process-stop"));
+  click(dialog,"confirm-process-stop"); await Promise.all(jobs.splice(0));
+  assert.ok(!texts(dialog.render()).includes("node vite"));
+});

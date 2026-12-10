@@ -8,7 +8,10 @@ export const theme = () => ({}), checking = () => false, window = () => ({visibl
 export const appHome = () => "/fixture/herdr", closeOverlay = () => {};
 export const run = (...args) => { state.calls.push(args); };
 export const openOverlay = options => { state.calls.push(["overlay",options]); };
-export const exec = async (...args) => { state.calls.push(args); return {code:0, stdout:JSON.stringify(state.data)}; };
+export const exec = async (...args) => {
+  state.calls.push(args);
+  return state.exec ? state.exec(...args) : {code:0, stdout:JSON.stringify(state.data)};
+};
 export const hc = async args => { state.calls.push(["hc",args]); return {code:0}; };
 export class View {}
 const fluent = new Set("p px py pl pr h w size_full w_full flex_1 flex_none min_h max_h min_w gap items_center overflow_y_scrollbar text_size text_color bg font_semibold cursor_pointer hover tooltip rounded truncate border_1 border_color".split(" "));

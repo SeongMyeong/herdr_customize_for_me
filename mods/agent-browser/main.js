@@ -4,6 +4,7 @@ import { spaces, agents, terminals, panes, run, checking, window, exec, appHome,
 import { groupSpaces, childRows } from "./model.js";
 import { profiles, text, hint, button, line, column, open, close } from "./controls.js";
 import { Forms } from "./forms.js";
+import { ProcessView } from "./process-view.js";
 
 const statusText = {working:"작업 중", blocked:"요청중", idle:"대기", done:"완료", error:"오류", unknown:"상태 미확인"};
 const keyOf = (row, detail = "") => JSON.stringify([row.address, row.session, row.profile.id,
@@ -47,7 +48,8 @@ export default class AgentBrowser extends View {
     this.folded = new Set();
     this.cache = new Map();
     this.loading = new Set();
-    if (this.p.mode && this.p.mode !== "detail") {
+    if (this.p.mode === "processes") this.processes = new ProcessView(this.p);
+    else if (this.p.mode && this.p.mode !== "detail") {
       this.form = new Forms(this.p);
       return;
     }
@@ -76,6 +78,10 @@ export default class AgentBrowser extends View {
   }
 
   poll(cx) {
+    if (this.processes) {
+      if (!this.processes.selected) this.processes.update(cx);
+      return;
+    }
     if (checking() || window()?.visible === false) return;
     const wanted = this.requests();
     const current = new Set(wanted.map(x => keyOf(x.row,x.detail)));
@@ -126,6 +132,11 @@ export default class AgentBrowser extends View {
     const waiting = cached?.data?.rootStatus === "blocked" && row.status !== "error" &&
       (row.status !== "working" || cached.hostStatus === "working");
     body.child(nameButton(key, row.title, focus, row.title + " · " + row.address)).child(badge(waiting ? "blocked" : row.status));
+    if (row.isAgent && row.processProgram && !remote && !row.address.includes("/") && row.term.state === "live") {
+      body.child(button("processes-" + key, "프로세스", () => open("processes", {
+        address:row.address, program:row.processProgram, title:row.title,
+      }), "이 에이전트가 실행한 프로세스"));
+    }
     if (connectable) {
       const connect = () => open("bind", {address:row.address, token:row.term.labels?.["agent-browser.run"] || "",
         profileId:row.profile?.id, session:row.session});
@@ -194,6 +205,7 @@ export default class AgentBrowser extends View {
 
   render() {
     if (this.form) return this.form.render();
+    if (this.processes) return this.processes.render();
     if (this.p.mode === "detail") return this.detail();
     const c = column().bg(theme().chrome).p(6);
     c.child(line().child(text("Spaces",14).font_semibold().flex_1()).child(button("manage","AI 관리",() => open("profiles")))

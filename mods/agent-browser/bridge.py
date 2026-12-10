@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -25,12 +27,30 @@ def label(address, values):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def labels_for(address):
+def terminal_for(address):
     proc = subprocess.run([hc_binary(), 'get', address, '--json'], check=True, timeout=3,
                           text=True, capture_output=True)
     result = json.loads(proc.stdout)
-    terminal = result.get('terminal', result)
-    return terminal.get('labels') or {}
+    return result.get('terminal', result)
+
+
+def labels_for(address):
+    return terminal_for(address).get('labels') or {}
+
+
+def process_action(address, program, stop=None):
+    import processes
+    if not re.fullmatch(r't[0-9a-z]+', address) or not program:
+        raise ValueError('로컬 에이전트 터미널을 선택하세요.')
+    terminal = terminal_for(address)
+    if terminal.get('address') != address:
+        raise ValueError('에이전트 터미널 주소가 변경되었습니다.')
+    if stop is None:
+        return {'machine': socket.gethostname(), 'processes': processes.owned_processes(terminal, program)}
+    pid, identity, mode = stop
+    if mode not in ('term', 'kill'):
+        raise ValueError('종료 방식이 올바르지 않습니다.')
+    processes.stop_process(terminal, program, int(pid), identity, force=mode == 'kill')
 
 
 def hook(adapter, event):
@@ -123,6 +143,10 @@ def main(args):
         launch(args[0], args[1], json.loads(args[2]))
     elif action == 'snapshot':
         print(compact(snapshot(args[0], args[1], args[2] or None, args[3])))
+    elif action == 'process-list':
+        print(compact(process_action(*args)))
+    elif action == 'process-stop':
+        process_action(args[0], args[1], stop=args[2:])
     else:
         raise ValueError('Unknown command: ' + action)
 

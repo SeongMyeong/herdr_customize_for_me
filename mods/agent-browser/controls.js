@@ -15,7 +15,7 @@ export function button(id, title, action, help = title) {
     .text_color(t.accent).hover(s => s.bg(t.hover)).tooltip(help).on_click(action).child(title);
 }
 export function open(mode, data = {}) {
-  const wide = mode === "detail";
+  const wide = mode === "detail" || mode === "processes";
   openOverlay({mod:"agent-browser", kind:"dialog", width:wide ? 650 : 450,
     height: wide ? 470 : 390, props:{...data, mode}});
 }

@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,64 @@ class BridgeTests(unittest.TestCase):
             path.chmod(0o700)
             result = self.bridge.snapshot('external', 'A', 'B', str(path))
             self.assertEqual(result, {'nodes': [], 'detail':['A','B']})
+
+    def test_process_list_uses_agent_ancestry_and_only_its_detached_jobs(self):
+        terminal = {'address': 't3', 'state': 'live', 'pid': 50,
+                    'foreground': {'pid': 60, 'name': 'codex'},
+                    'labels': {'agent-browser.run': 'ab' * 12}}
+        table = '\n'.join(f'{pid} {parent} {group} 501 Wed Dec  9 13:06:59 2026 S {command}'
+                          for pid, parent, group, command in [
+                              (50, 1, 50, '/bin/zsh'), (60, 50, 60, 'codex'),
+                              (61, 60, 60, '/opt/codex'), (70, 61, 70, 'npm run dev'),
+                              (71, 70, 70, 'node vite'), (80, 50, 80, 'node unrelated-in-same-shell'),
+                              (90, 1, 90, 'node orphan-from-this-agent'), (91, 90, 90, 'node worker'),
+                              (99, 1, 99, 'node other-agent')])
+        import processes
+        with patch.object(processes.os, 'geteuid', return_value=501), \
+                patch.object(processes, 'process_table', return_value=processes.parse_table(table)), \
+                patch.object(processes, 'process_version', side_effect=str), \
+                patch.object(processes, 'has_run_token', side_effect=lambda pid, token: pid == 90):
+            rows = processes.owned_processes(terminal, 'codex')
+        self.assertEqual([(row['pid'], row['command']) for row in rows], [
+            (70, 'npm run dev'), (71, 'node vite'), (90, 'node orphan-from-this-agent'), (91, 'node worker')])
+
+    def test_process_list_protects_the_agent_and_launcher_when_wrapped(self):
+        import processes
+        terminal = {'state': 'live', 'pid': 50, 'foreground': {'pid': 50, 'name': 'npm'},
+                    'labels': {'agent-browser.run': 'ab' * 12}}
+        table = '\n'.join(f'{pid} {parent} 50 501 Wed Dec  9 13:06:59 2026 S {command}'
+                          for pid, parent, command in [(50, 1, 'npm exec @openai/codex'), (60, 50, 'sh -c codex'),
+                                                       (70, 60, '/path/to/codex'), (80, 70, 'node vite')])
+        with patch.object(processes.os, 'geteuid', return_value=501), \
+                patch.object(processes, 'process_table', return_value=processes.parse_table(table)), \
+                patch.object(processes, 'process_version', side_effect=str), \
+                patch.object(processes, 'has_run_token', return_value=False):
+            self.assertEqual([row['pid'] for row in processes.owned_processes(terminal, 'codex')], [80])
+
+    def test_process_stop_checks_ownership_and_pid_identity_before_signaling(self):
+        import processes
+        terminal = {'address': 't3', 'state': 'live', 'pid': 50, 'foreground': {'pid': 50, 'name': 'codex'}}
+        table = processes.parse_table('50 1 50 501 Wed Dec  9 13:06:59 2026 S codex\n'
+                                       '70 50 70 501 Wed Dec  9 13:07:59 2026 S node vite\n'
+                                       '71 1 71 501 Wed Dec  9 13:07:59 2026 S node other')
+        versions = {70: '100'}
+        with patch.object(processes.os, 'geteuid', return_value=501), \
+                patch.object(processes, 'process_table', return_value=table), \
+                patch.multiple(processes, process_version=versions.get, pidfd_open=None), \
+                patch.object(processes, 'signal_process') as send:
+            owned, = processes.owned_processes(terminal, 'codex')
+            for pid, identity in [(71, owned['identity']), (70, 'old-identity'), (50, owned['identity'])]:
+                with self.assertRaises(ValueError):
+                    processes.stop_process(terminal, 'codex', pid, identity, False)
+            versions[70] = '101'
+            with self.assertRaises(ValueError):
+                processes.stop_process(terminal, 'codex', 70, owned['identity'], False)
+            send.assert_not_called()
+            versions[70] = '100'
+            processes.stop_process(terminal, 'codex', 70, owned['identity'], False)
+            processes.stop_process(terminal, 'codex', 70, owned['identity'], True)
+            self.assertEqual([call.args for call in send.call_args_list], [
+                (70, '100', signal.SIGTERM, None), (70, '100', signal.SIGKILL, None)])
 
     def test_nested_start_cannot_take_over_parent_or_other_provider(self):
         current = {'agent-browser.run':'abc','agent-browser.session.abc':'["codex","abc","original"]'}
